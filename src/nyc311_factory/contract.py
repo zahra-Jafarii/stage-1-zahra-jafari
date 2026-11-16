@@ -49,6 +49,11 @@ class Contract:
     required_columns: tuple             # absence means the source schema changed
     row_rules: tuple = ()
     text_only_source: bool = True       # source sends text only (JSON API, CSV)
+    key_columns: tuple = ()             # composite key; empty means `key_column` alone
+
+    @property
+    def key_names(self) -> tuple:
+        return tuple(self.key_columns) or (self.key_column,)
 
     @property
     def source_names(self) -> list:
@@ -81,3 +86,6 @@ def check_contract(contract: Contract) -> None:
             raise ConfigError(f"contract {contract.name}: unknown columns {unknown}")
     if contract.key_column not in names:
         raise ConfigError(f"contract {contract.name}: key column is not a source column")
+    unknown_keys = [name for name in contract.key_columns if name not in names]
+    if unknown_keys:
+        raise ConfigError(f"contract {contract.name}: unknown key columns {unknown_keys}")

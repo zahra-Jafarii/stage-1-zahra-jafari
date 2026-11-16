@@ -1,6 +1,6 @@
 """Load and validate the JSON config."""
 import json
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
@@ -39,6 +39,10 @@ class Config:
     backoff_base_seconds: float = 1.0
     timeout_seconds: float = 60.0
     app_token_env: str = "SOCRATA_APP_TOKEN"
+    # generic api source: empty adapter keeps the socrata behaviour
+    api_adapter: str = ""
+    api_params: dict = field(default_factory=dict)
+    api_records_key: str = ""
     raw_dir: str = "data/raw"
     top_complaint_types: int = 10
     # population reference (only the nyc311 dataset uses it)

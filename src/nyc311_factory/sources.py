@@ -82,6 +82,11 @@ class CsvSource(RecordSource):
 
 
 def build_source(config: Config, columns: list, client=None) -> RecordSource:
+    if config.source_type == "api" and config.api_adapter:
+        from .api_generic import GenericApiSource, get_adapter  # only when named in the config
+        from .http_client import HttpClient
+        return GenericApiSource(config, client or HttpClient(config),
+                                get_adapter(config.api_adapter), columns)
     if config.source_type == "api":
         from .api_source import ApiSource  # loaded only when the api source is used
         from .http_client import HttpClient

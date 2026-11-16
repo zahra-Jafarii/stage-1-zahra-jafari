@@ -40,10 +40,11 @@ def filter_signature(config: Config, columns: list) -> str:
 
 
 class Checkpoint:
-    def __init__(self, config: Config, columns: list):
+    def __init__(self, config: Config, columns: list, signature: str = None):
         self.raw_dir = config.raw_dir
         self.path = Path(config.raw_dir) / "_checkpoint.json"
-        self.signature = filter_signature(config, columns)
+        # another api passes its own signature; the default is the socrata one
+        self.signature = signature or filter_signature(config, columns)
         self.partitions = {}
         self._load()
     #  وضعیت های قبلی رو از روی دیسک میخونه.فایل checkpoint

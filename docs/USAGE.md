@@ -245,3 +245,91 @@ valid, rejected = split_valid(records, CONTRACT)
 
 در `manifest_run.json`، کلید `package_version` نسخه‌ی پکیج و کلید `code_version` کامیت پروژه‌ای است که اجرا را انجام داده.
 هر وقت پکیج را تغییر دادی، نسخه‌ی `pyproject.toml` را بالا ببر و یک تگ گیت بزن.
+
+
+## ۱۳. بررسی ارجاع بین چند فایل: `in_keys_rule`
+
+برای جدولی که ستونش باید به کلید جدول دیگری اشاره کند، یک `row rule` آماده داریم. این قانون اختیاری است و اگر دیتاست تک‌فایله باشد، اصلاً import نمی‌شود.
+
+```python
+from nyc311_factory.rules import in_keys_rule
+
+row_rules = (in_keys_rule("order_id", parent_order_ids, "FK_order_id_orders"),)
+```
+
+- `parent_order_ids` هر چیزی است که `in` را پشتیبانی کند (مثلاً `set`).
+- مقدار خالی نادیده گرفته می‌شود؛ `nullable` همان ستون درباره‌اش تصمیم می‌گیرد.
+- ردیف نقض‌کننده با همان کد به قرنطینه می‌رود و در `manifest["records"]["quarantine_by_reason"]` شمرده می‌شود.
+- مجموعه کلیدهای والد را دیتاست خودت (مثلاً مرحله ۲) فراهم می‌کند؛ پکیج فقط بررسی را انجام می‌دهد.
+
+## ۱۴. کلید ترکیبی
+
+اگر یک رکورد با چند ستون یکتا می‌شود:
+
+```python
+Contract(..., key_column="order_id", key_columns=("order_id", "order_item_id"), ...)
+```
+
+- `key_columns` خالی باشد، رفتار قبلی (`key_column` تنها) حفظ می‌شود.
+- `content_columns` را شامل ستون‌های کلید بگذار، وگرنه دو ردیف مجزا با محتوای یکسان `DUPLICATE_CONTENT` می‌شوند.
+
+## ۱۵. گرفتن داده از هر API (`api_adapter`)
+
+بخش API دو مسیر دارد:
+
+| مسیر | چه زمانی |
+|---|---|
+| بدون `api_adapter` | رفتار قبلی (Socrata، مخصوص NYC) |
+| با `api_adapter` | هر API دیگر |
+
+### الف) API ساده، بدون نوشتن کد
+
+یک درخواست برای هر ماه، پاسخ JSON که فهرستی از رکوردهاست:
+
+```json
+{
+  "source_type": "api",
+  "api_adapter": "simple_json",
+  "api_url": "https://example.com/data",
+  "api_params": {"from": "{start}", "to": "{end}", "unit": "day"},
+  "api_records_key": "data",
+  "start_date": "2017-01-01",
+  "end_date": "2018-09-01",
+  "raw_dir": "data/raw/external",
+  "curated_dir": "data/curated/external",
+  "destinations": ["database"],
+  "database_schema": "external"
+}
+```
+
+- `{start}` و `{end}` با تاریخ ISO هر ماه جایگزین می‌شوند.
+- `api_records_key` فقط وقتی لازم است که رکوردها زیر یک کلید باشند.
+- اگر API مقدار عددی (نه متنی) برمی‌گرداند، در `Contract` بگذار `text_only_source=False`.
+
+### ب) API پیچیده‌تر: یک `adapter` کوچک
+
+```python
+from nyc311_factory.api_generic import ApiAdapter, register_adapter
+
+class MyAdapter(ApiAdapter):
+    name = "my_api"
+
+    def build_request(self, config, partition, cursor):
+        return config.api_url, {"offset": cursor or 0, "from": partition.start.isoformat()}
+
+    def extract_records(self, payload, config):
+        return payload["rows"]
+
+    def next_cursor(self, payload, records, config):
+        return payload.get("next")          # None = آخرین صفحه
+
+register_adapter("my_api", MyAdapter)
+```
+
+- فقط همین سه تابع ضروری است. تلاش مجدد، فایل خام، `checkpoint` و ازسرگیری از قبل آماده‌اند.
+- برای APIهایی که بازه تاریخ ندارند، `partitions(self, config)` را بازنویسی کن و `Partition` دلخواه بده.
+- `register_adapter` را قبل از `run_pipeline` صدا بزن (مثلاً در فایل دیتاست پروژه‌ات).
+
+### ج) کاملاً سفارشی
+
+`run_pipeline(config, dataset=..., source=MySource(...))` همچنان کار می‌کند؛ `MySource` فقط باید از `RecordSource` ارث ببرد.

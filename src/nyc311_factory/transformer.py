@@ -27,15 +27,21 @@ class DuplicateTracker:
     """Keeps seen keys and content hashes across batches (small memory)."""
 
     def __init__(self, contract: Contract):
-        self.key_column = contract.key_column
+        self.key_names = contract.key_names
         self.content_columns = contract.content_columns
         self.seen_keys = set()
         self.seen_content = set()
 
+    def key_values(self, frame: pd.DataFrame):
+        # one value per record; a composite key becomes a tuple
+        if len(self.key_names) == 1:
+            return frame[self.key_names[0]]
+        return frame[list(self.key_names)].itertuples(index=False, name=None)
+
     def split(self, frame: pd.DataFrame) -> tuple:
         reasons = []
         fingerprints = content_fingerprints(frame, self.content_columns)
-        for key, fingerprint in zip(frame[self.key_column], fingerprints):
+        for key, fingerprint in zip(self.key_values(frame), fingerprints):
             if key in self.seen_keys:
                 reasons.append(DUPLICATE_KEY)
             elif fingerprint in self.seen_content:
